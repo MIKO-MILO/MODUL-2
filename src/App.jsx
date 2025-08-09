@@ -1,74 +1,5 @@
 import { useState, useEffect } from "react";
-
-// CSS Animations Component
-const TicTacToeStyles = () => (
-  <style jsx>{`
-    @keyframes draw-line {
-      0% { width: 0; }
-      100% { width: 100%; }
-    }
-    
-    @keyframes bounce-in {
-      0% { transform: scale(0); }
-      50% { transform: scale(1.2); }
-      100% { transform: scale(1); }
-    }
-    
-    @keyframes winner-bounce {
-      0%, 20%, 50%, 80%, 100% { transform: translateY(0); }
-      40% { transform: translateY(-20px); }
-      60% { transform: translateY(-10px); }
-    }
-    
-    @keyframes fade-in {
-      0% { opacity: 0; }
-      100% { opacity: 1; }
-    }
-    
-    @keyframes slide-down {
-      0% { 
-        opacity: 0;
-        transform: translateY(-10px);
-      }
-      100% { 
-        opacity: 1;
-        transform: translateY(0);
-      }
-    }
-    
-    .animate-draw-line {
-      animation: draw-line 1s ease-out forwards;
-    }
-    
-    .animate-bounce-in {
-      animation: bounce-in 0.4s ease-out;
-    }
-    
-    .animate-winner-bounce {
-      animation: winner-bounce 1s ease-in-out;
-    }
-    
-    .animate-fade-in {
-      animation: fade-in 0.5s ease-out;
-    }
-    
-    .animate-slide-down {
-      animation: slide-down 0.3s ease-out;
-    }
-    
-    .delay-200 { 
-      animation-delay: 0.2s; 
-    }
-    
-    .delay-300 { 
-      animation-delay: 0.3s; 
-    }
-    
-    .delay-500 { 
-      animation-delay: 0.5s; 
-    }
-  `}</style>
-);
+import "./App.css";
 
 export default function Board() {
   const [xIsNext, setxIsNext] = useState(true);
@@ -82,7 +13,12 @@ export default function Board() {
   const [showOverlay, setShowOverlay] = useState(false);
   const [showClosingAnimation, setShowClosingAnimation] = useState(false);
   const [isDraw, setIsDraw] = useState(false);
-
+  
+  // History navigation
+  const [selectedGameIndex, setSelectedGameIndex] = useState(null);
+  const [selectedStepIndex, setSelectedStepIndex] = useState(null);
+  const [isViewingHistory, setIsViewingHistory] = useState(false);
+````````````
   // Initial animation effect
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -96,19 +32,67 @@ export default function Board() {
     if (showWinAnimation) {
       const overlayTimer = setTimeout(() => {
         setShowOverlay(true);
-      }, 1200); // Show overlay after line animation completes
+      }, 1200);
       return () => clearTimeout(overlayTimer);
     }
   }, [showWinAnimation]);
 
+  // Get current display state (either current game or history replay)
+  const getCurrentGameState = () => {
+    if (isViewingHistory && selectedGameIndex !== null) {
+      const game = gameHistory[selectedGameIndex];
+      if (selectedStepIndex !== null) {
+        // Show game state up to selected step
+        const movesToShow = game.moves.slice(0, selectedStepIndex + 1);
+        const replaySquares = Array(9).fill(null);
+        movesToShow.forEach(move => {
+          replaySquares[move.position] = move.player;
+        });
+        return {
+          squares: replaySquares,
+          nextPlayer: selectedStepIndex < game.moves.length - 1 ? 
+            (game.moves[selectedStepIndex + 1]?.player || 'X') : 
+            (movesToShow.length % 2 === 0 ? 'X' : 'O'),
+          isComplete: selectedStepIndex === game.moves.length - 1,
+          winner: selectedStepIndex === game.moves.length - 1 ? game.winner : null
+        };
+      } else {
+        // Show final game state
+        const replaySquares = Array(9).fill(null);
+        game.moves.forEach(move => {
+          replaySquares[move.position] = move.player;
+        });
+        return {
+          squares: replaySquares,
+          nextPlayer: null,
+          isComplete: true,
+          winner: game.winner
+        };
+      }
+    }
+    // Return current game state
+    return {
+      squares,
+      nextPlayer: xIsNext ? 'X' : 'O',
+      isComplete: !!winnerData || isDraw,
+      winner: winnerData?.player || (isDraw ? 'Draw' : null)
+    };
+  };
+
+  const displayState = getCurrentGameState();
+  const displayWinner = isViewingHistory ? 
+    (selectedStepIndex === gameHistory[selectedGameIndex]?.moves.length - 1 ? 
+      calculateWinner(displayState.squares) : null) : 
+    winnerData;
+
   function handleClick(i) {
+    if (isViewingHistory) return; // Disable clicks when viewing history
     if (squares[i] || winnerData || isDraw) return;
     
     const nextSquares = squares.slice();
     nextSquares[i] = xIsNext ? "X" : "O";
     setSquares(nextSquares);
     
-    // Add move to current game history
     const newMove = {
       player: xIsNext ? "X" : "O",
       position: i,
@@ -122,7 +106,6 @@ export default function Board() {
     if (result) {
       setWinnerData(result);
       setShowWinAnimation(true);
-      // Add complete game to history
       const completeGame = {
         moves: [...currentGameMoves, newMove],
         winner: result.player,
@@ -131,7 +114,6 @@ export default function Board() {
       };
       setGameHistory(prev => [completeGame, ...prev]);
     } else if (nextSquares.every(square => square !== null)) {
-      // Draw condition
       setIsDraw(true);
       setShowClosingAnimation(true);
       setTimeout(() => setShowOverlay(true), 1200);
@@ -155,11 +137,33 @@ export default function Board() {
     setIsDraw(false);
     setCurrentGameMoves([]);
     setShowInitialAnimation(true);
+    setIsViewingHistory(false);
+    setSelectedGameIndex(null);
+    setSelectedStepIndex(null);
     setTimeout(() => setShowInitialAnimation(false), 1200);
   }
 
   function resetHistory() {
     setGameHistory([]);
+    setSelectedGameIndex(null);
+    setSelectedStepIndex(null);
+    setIsViewingHistory(false);
+  }
+
+  function viewGame(gameIndex) {
+    setSelectedGameIndex(gameIndex);
+    setSelectedStepIndex(null);
+    setIsViewingHistory(true);
+  }
+
+  function viewStep(stepIndex) {
+    setSelectedStepIndex(stepIndex);
+  }
+
+  function backToCurrentGame() {
+    setIsViewingHistory(false);
+    setSelectedGameIndex(null);
+    setSelectedStepIndex(null);
   }
 
   const getPositionName = (index) => {
@@ -172,219 +176,261 @@ export default function Board() {
   };
 
   return (
-    <>
-      <TicTacToeStyles />
-      <div className="min-h-screen bg-gradient-to-br from-blue-50 to-white flex flex-col items-center justify-center p-4">
-        {/* Main Game Container */}
-        <div className="bg-white rounded-2xl shadow-2xl p-8 border-2 border-blue-100 relative overflow-hidden">
-          
-          {/* Game Title */}
-          <h1 className="text-3xl font-bold text-center mb-6 text-blue-800">Tic Tac Toe</h1>
-          
-          {/* Game Status */}
-          <div className="text-center mb-4">
-            {!winnerData && !isDraw && (
-              <p className="text-lg text-gray-700">
-                Giliran: <span className={`font-bold ${xIsNext ? 'text-blue-600' : 'text-gray-800'}`}>
-                  {xIsNext ? 'X' : 'O'}
-                </span>
-              </p>
-            )}
+    <div className="game-container">
+      {/* Main Game Container */}
+      <div className="game-board-wrapper">
+        
+        {/* Game Title */}
+        <h1 className="game-title">Tic Tac Toe</h1>
+        
+        {/* History Navigation */}
+        {isViewingHistory && (
+          <div className="history-navigation">
+            <button onClick={backToCurrentGame} className="back-button">
+              ← Kembali ke Game Sekarang
+            </button>
+            <span className="viewing-info">
+              Melihat Game #{gameHistory[selectedGameIndex]?.gameNumber}
+              {selectedStepIndex !== null && ` - Langkah ${selectedStepIndex + 1}`}
+            </span>
           </div>
-
-          {/* Game Board Container */}
-          <div className="relative">
-            <div className="w-80 h-80 mx-auto relative bg-white">
-              {/* Grid Lines */}
-              {/* Horizontal lines */}
-              <div 
-                className={`absolute left-0 w-full h-1 bg-blue-400 transition-all duration-600 ${
-                  showInitialAnimation ? 'opacity-0 scale-x-0' : 'opacity-100 scale-x-100'
-                } ${showClosingAnimation ? 'opacity-0 scale-x-0' : ''}`}
-                style={{ 
-                  top: showInitialAnimation || showClosingAnimation ? '50%' : '33.333%',
-                  transformOrigin: 'center'
-                }}
-              />
-              
-              <div 
-                className={`absolute left-0 w-full h-1 bg-blue-400 transition-all duration-600 delay-200 ${
-                  showInitialAnimation ? 'opacity-0 scale-x-0' : 'opacity-100 scale-x-100'
-                } ${showClosingAnimation ? 'opacity-0 scale-x-0' : ''}`}
-                style={{ 
-                  top: showInitialAnimation || showClosingAnimation ? '50%' : '66.666%',
-                  transformOrigin: 'center'
-                }}
-              />
-              
-              {/* Vertical lines */}
-              <div 
-                className={`absolute top-0 w-1 h-full bg-blue-400 transition-all duration-600 delay-300 ${
-                  showInitialAnimation ? 'opacity-0 scale-y-0' : 'opacity-100 scale-y-100'
-                } ${showClosingAnimation ? 'opacity-0 scale-y-0' : ''}`}
-                style={{ 
-                  left: showInitialAnimation || showClosingAnimation ? '50%' : '33.333%',
-                  transformOrigin: 'center'
-                }}
-              />
-              
-              <div 
-                className={`absolute top-0 w-1 h-full bg-blue-400 transition-all duration-600 delay-500 ${
-                  showInitialAnimation ? 'opacity-0 scale-y-0' : 'opacity-100 scale-y-100'
-                } ${showClosingAnimation ? 'opacity-0 scale-y-0' : ''}`}
-                style={{ 
-                  left: showInitialAnimation || showClosingAnimation ? '50%' : '66.666%',
-                  transformOrigin: 'center'
-                }}
-              />
-
-              {/* Game Squares - Fixed positioned grid */}
-              <div className="absolute inset-0 grid grid-cols-3 grid-rows-3 gap-0">
-                {squares.map((square, i) => (
-                  <button
-                    key={i}
-                    className="flex items-center justify-center bg-transparent hover:bg-blue-50/30 transition-all duration-200 text-5xl font-bold border-0 outline-none cursor-pointer"
-                    onClick={() => handleClick(i)}
-                    disabled={!!square || !!winnerData || isDraw}
-                  >
-                    <span 
-                      className={`${
-                        square === 'X' ? 'text-blue-600 animate-bounce-in' : 
-                        square === 'O' ? 'text-gray-800 animate-bounce-in' : ''
-                      }`}
-                    >
-                      {square}
-                    </span>
-                  </button>
-                ))}
-              </div>
-
-              {/* Winning Line Animation - dengan z-index yang lebih tinggi */}
-              {winnerData && showWinAnimation && (
-                <div
-                  className="absolute bg-red-500 h-1 animate-draw-line"
-                  style={{
-                    top: winnerData.linePos.top,
-                    left: winnerData.linePos.left,
-                    width: winnerData.linePos.width,
-                    transform: `rotate(${winnerData.linePos.rotate}deg)`,
-                    transformOrigin: 'left center',
-                    zIndex: 50,
-                  }}
-                />
-              )}
-            </div>
-          </div>
-
-          {/* Win/Draw Overlay - dengan z-index yang lebih rendah dari garis */}
-          {showOverlay && (
-            <div className="absolute inset-0 bg-white/95 flex flex-col items-center justify-center rounded-2xl animate-fade-in" style={{ zIndex: 40 }}>
-              <div className="text-center">
-                {isDraw ? (
-                  <>
-                    <div className="flex items-center justify-center gap-4 mb-4">
-                      <span className="text-6xl text-blue-600 font-bold animate-bounce">X</span>
-                      <span className="text-6xl text-gray-800 font-bold animate-bounce delay-200">O</span>
-                    </div>
-                    <h2 className="text-3xl font-bold text-gray-700 mb-6">SERI!</h2>
-                  </>
-                ) : (
-                  <>
-                    <div className="text-8xl font-bold mb-4 animate-winner-bounce">
-                      <span className={winnerData.player === 'X' ? 'text-blue-600' : 'text-gray-800'}>
-                        {winnerData.player}
-                      </span>
-                    </div>
-                    <h2 className="text-3xl font-bold text-gray-700 mb-6">MENANG!</h2>
-                  </>
-                )}
-                <button
-                  onClick={restartGame}
-                  className="bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-6 rounded-lg transition-colors duration-200 shadow-lg"
-                >
-                  Main Lagi
-                </button>
-              </div>
-            </div>
+        )}
+        
+        {/* Game Status */}
+        <div className="game-status">
+          {!displayState.isComplete && (
+            <p className="turn-indicator">
+              {isViewingHistory ? 'Giliran Berikutnya:' : 'Giliran:'} 
+              <span className={`player ${displayState.nextPlayer === 'X' ? 'player-x' : 'player-o'}`}>
+                {displayState.nextPlayer}
+              </span>
+            </p>
           )}
         </div>
 
-        {/* History Section */}
-        <div className="mt-8 w-full max-w-2xl">
-          <div className="flex items-center justify-between mb-4">
-            <button
-              onClick={() => setShowHistory(!showHistory)}
-              className="text-blue-600 hover:text-blue-800 font-semibold transition-colors duration-200"
-            >
-              History {showHistory ? '▲' : '▼'}
-            </button>
-            {gameHistory.length > 0 && (
-              <button
-                onClick={resetHistory}
-                className="bg-gray-500 hover:bg-gray-600 text-white px-4 py-2 rounded-lg transition-colors duration-200 text-sm"
-              >
-                Reset
-              </button>
-            )}
-          </div>
+        {/* Game Board Container */}
+        <div className="board-container">
+          <div className="game-board">
+            {/* Grid Lines */}
+            <div 
+              className={`grid-line horizontal line-1 ${
+                showInitialAnimation ? 'initial-animation' : 'show-animation'
+              } ${showClosingAnimation ? 'closing-animation' : ''}`}
+            />
+            
+            <div 
+              className={`grid-line horizontal line-2 delay-200 ${
+                showInitialAnimation ? 'initial-animation' : 'show-animation'
+              } ${showClosingAnimation ? 'closing-animation' : ''}`}
+            />
+            
+            <div 
+              className={`grid-line vertical line-3 delay-300 ${
+                showInitialAnimation ? 'initial-animation' : 'show-animation'
+              } ${showClosingAnimation ? 'closing-animation' : ''}`}
+            />
+            
+            <div 
+              className={`grid-line vertical line-4 delay-500 ${
+                showInitialAnimation ? 'initial-animation' : 'show-animation'
+              } ${showClosingAnimation ? 'closing-animation' : ''}`}
+            />
 
-          {showHistory && (
-            <div className="bg-white rounded-lg shadow-lg border-2 border-blue-100 p-4 max-h-80 overflow-y-auto animate-slide-down">
-              {gameHistory.length === 0 ? (
-                <p className="text-gray-500 text-center">Belum ada riwayat permainan</p>
+            {/* Winning Line Animation - PINDAH KE ATAS OVERLAY (z-index lebih rendah) */}
+            {displayWinner && showWinAnimation && !isViewingHistory && (
+              <div
+                className="winning-line draw-line"
+                style={{
+                  top: displayWinner.linePos.top,
+                  left: displayWinner.linePos.left,
+                  width: displayWinner.linePos.width,
+                  transform: `rotate(${displayWinner.linePos.rotate}deg)`,
+                  transformOrigin: 'left center',
+                }}
+              />
+            )}
+
+            {/* Game Squares */}
+            <div className="squares-grid">
+              {displayState.squares.map((square, i) => (
+                <button
+                  key={i}
+                  className="square-button"
+                  onClick={() => handleClick(i)}
+                  disabled={!!square || !!winnerData || isDraw || isViewingHistory}
+                >
+                  <span 
+                    className={`square-content ${
+                      square === 'X' ? 'square-x bounce-in' : 
+                      square === 'O' ? 'square-o bounce-in' : ''
+                    }`}
+                  >
+                    {square}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {/* Win/Draw Overlay - Z-INDEX LEBIH TINGGI DARI GARIS */}
+        {showOverlay && !isViewingHistory && (
+          <div className="game-overlay fade-in">
+            <div className="overlay-content">
+              {isDraw ? (
+                <>
+                  <div className="draw-symbols">
+                    <span className="draw-x bounce">X</span>
+                    <span className="draw-o bounce delay-200">O</span>
+                  </div>
+                  <h2 className="result-text">SERI!</h2>
+                </>
               ) : (
-                <div className="space-y-4">
-                  {gameHistory.map((game, gameIndex) => (
-                    <div key={gameIndex} className="border-b border-gray-200 pb-4 last:border-b-0">
-                      <div className="flex justify-between items-center mb-2">
-                        <h3 className="font-bold text-gray-800">Game #{game.gameNumber}</h3>
-                        <div className="text-right">
-                          <span className={`font-semibold ${
-                            game.winner === 'X' ? 'text-blue-600' : 
-                            game.winner === 'O' ? 'text-gray-800' : 
-                            'text-gray-600'
-                          }`}>
-                            {game.winner === 'Draw' ? 'Seri' : `${game.winner} Menang`}
-                          </span>
-                          <div className="text-sm text-gray-500">{game.date}</div>
-                        </div>
+                <>
+                  <div className="winner-symbol winner-bounce">
+                    <span className={winnerData?.player === 'X' ? 'winner-x' : 'winner-o'}>
+                      {winnerData?.player}
+                    </span>
+                  </div>
+                  <h2 className="result-text">MENANG!</h2>
+                </>
+              )}
+              <button
+                onClick={restartGame}
+                className="restart-button"
+              >
+                Main Lagi
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* History Section */}
+      <div className="history-section">
+        <div className="history-header">
+          <button
+            onClick={() => setShowHistory(!showHistory)}
+            className="history-toggle"
+          >
+            History {showHistory ? '▲' : '▼'}
+          </button>
+          {gameHistory.length > 0 && (
+            <button
+              onClick={resetHistory}
+              className="reset-button"
+            >
+              Reset
+            </button>
+          )}
+        </div>
+
+        {showHistory && (
+          <div className="history-container slide-down">
+            {gameHistory.length === 0 ? (
+              <p className="no-history">Belum ada riwayat permainan</p>
+            ) : (
+              <div className="history-list">
+                {gameHistory.map((game, gameIndex) => (
+                  <div key={gameIndex} className="history-item">
+                    <div className="game-header">
+                      <h3 className="game-number">Game #{game.gameNumber}</h3>
+                      <div className="game-result">
+                        <span className={`winner-badge ${
+                          game.winner === 'X' ? 'winner-x' : 
+                          game.winner === 'O' ? 'winner-o' : 
+                          'winner-draw'
+                        }`}>
+                          {game.winner === 'Draw' ? 'Seri' : `${game.winner} Menang`}
+                        </span>
+                        <div className="game-date">{game.date}</div>
                       </div>
-                      <div className="text-sm text-gray-600">
-                        <p className="font-medium mb-1">Langkah-langkah:</p>
-                        <div className="grid grid-cols-1 gap-1">
+                      <button 
+                        onClick={() => viewGame(gameIndex)}
+                        className="view-game-button"
+                      >
+                        Lihat Game
+                      </button>
+                    </div>
+                    
+                    {/* Step-by-step moves - collapsed by default */}
+                    <div className="moves-section">
+                      <details className="moves-details">
+                        <summary className="moves-summary">
+                          Langkah-langkah ({game.moves.length} moves)
+                        </summary>
+                        <div className="moves-list">
                           {game.moves.map((move, moveIndex) => (
-                            <div key={moveIndex} className="flex justify-between">
-                              <span>
-                                {moveIndex + 1}. <span className={move.player === 'X' ? 'text-blue-600 font-bold' : 'text-gray-800 font-bold'}>{move.player}</span> → {getPositionName(move.position)}
-                              </span>
-                              <span className="text-gray-400 text-xs">{move.time}</span>
+                            <div key={moveIndex} className="move-item">
+                              <button
+                                onClick={() => {
+                                  viewGame(gameIndex);
+                                  viewStep(moveIndex);
+                                }}
+                                className="move-button"
+                              >
+                                <span className="move-info">
+                                  {moveIndex + 1}. <span className={`move-player ${move.player === 'X' ? 'player-x' : 'player-o'}`}>{move.player}</span> → {getPositionName(move.position)}
+                                </span>
+                                <span className="move-time">{move.time}</span>
+                              </button>
                             </div>
                           ))}
                         </div>
-                      </div>
+                      </details>
                     </div>
-                  ))}
-                </div>
-              )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Step Navigation for History Viewing */}
+        {isViewingHistory && selectedGameIndex !== null && (
+          <div className="step-navigation">
+            <div className="step-controls">
+              <button 
+                onClick={() => setSelectedStepIndex(null)}
+                className={`step-button ${selectedStepIndex === null ? 'active' : ''}`}
+              >
+                Hasil Akhir
+              </button>
+              {gameHistory[selectedGameIndex].moves.map((move, index) => (
+                <button
+                  key={index}
+                  onClick={() => viewStep(index)}
+                  className={`step-button ${selectedStepIndex === index ? 'active' : ''}`}
+                >
+                  Langkah {index + 1}
+                </button>
+              ))}
             </div>
-          )}
-        </div>
+            
+            {/* Current step info */}
+            {selectedStepIndex !== null && (
+              <div className="current-step-info">
+                <p className="step-description">
+                  Langkah {selectedStepIndex + 1}: 
+                  <span className={`step-player ${gameHistory[selectedGameIndex].moves[selectedStepIndex].player === 'X' ? 'player-x' : 'player-o'}`}>
+                    {gameHistory[selectedGameIndex].moves[selectedStepIndex].player}
+                  </span> 
+                  di {getPositionName(gameHistory[selectedGameIndex].moves[selectedStepIndex].position)}
+                </p>
+              </div>
+            )}
+          </div>
+        )}
       </div>
-    </>
+    </div>
   );
 }
 
-// Cek pemenang + posisi garis
 function calculateWinner(squares) {
   const lines = [
-    [0, 1, 2], // row 1
-    [3, 4, 5], // row 2
-    [6, 7, 8], // row 3
-    [0, 3, 6], // col 1
-    [1, 4, 7], // col 2
-    [2, 5, 8], // col 3
-    [0, 4, 8], // diagonal
-    [2, 4, 6], // diagonal
+    [0, 1, 2], [3, 4, 5], [6, 7, 8], // rows
+    [0, 3, 6], [1, 4, 7], [2, 5, 8], // columns
+    [0, 4, 8], [2, 4, 6], // diagonals
   ];
   
   const linePosMap = {
