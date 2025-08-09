@@ -13,13 +13,11 @@ export default function Board() {
   const [showOverlay, setShowOverlay] = useState(false);
   const [showClosingAnimation, setShowClosingAnimation] = useState(false);
   const [isDraw, setIsDraw] = useState(false);
-  
-  // History navigation
   const [selectedGameIndex, setSelectedGameIndex] = useState(null);
   const [selectedStepIndex, setSelectedStepIndex] = useState(null);
   const [isViewingHistory, setIsViewingHistory] = useState(false);
-````````````
-  // Initial animation effect
+  const [sortAscending, setSortAscending] = useState(false); 
+
   useEffect(() => {
     const timer = setTimeout(() => {
       setShowInitialAnimation(false);
@@ -27,7 +25,6 @@ export default function Board() {
     return () => clearTimeout(timer);
   }, []);
 
-  // Win animation sequence
   useEffect(() => {
     if (showWinAnimation) {
       const overlayTimer = setTimeout(() => {
@@ -37,7 +34,6 @@ export default function Board() {
     }
   }, [showWinAnimation]);
 
-  // Get current display state (either current game or history replay)
   const getCurrentGameState = () => {
     if (isViewingHistory && selectedGameIndex !== null) {
       const game = gameHistory[selectedGameIndex];
@@ -57,7 +53,6 @@ export default function Board() {
           winner: selectedStepIndex === game.moves.length - 1 ? game.winner : null
         };
       } else {
-        // Show final game state
         const replaySquares = Array(9).fill(null);
         game.moves.forEach(move => {
           replaySquares[move.position] = move.player;
@@ -70,7 +65,6 @@ export default function Board() {
         };
       }
     }
-    // Return current game state
     return {
       squares,
       nextPlayer: xIsNext ? 'X' : 'O',
@@ -148,7 +142,20 @@ export default function Board() {
     setSelectedGameIndex(null);
     setSelectedStepIndex(null);
     setIsViewingHistory(false);
+    setSortAscending(false);
   }
+
+  function toggleSort() {
+    setSortAscending(!sortAscending);
+  }
+
+  // Get sorted game history
+  const getSortedGameHistory = () => {
+    if (sortAscending) {
+      return [...gameHistory].reverse();
+    }
+    return gameHistory;
+  };
 
   function viewGame(gameIndex) {
     setSelectedGameIndex(gameIndex);
@@ -177,13 +184,10 @@ export default function Board() {
 
   return (
     <div className="game-container">
-      {/* Main Game Container */}
       <div className="game-board-wrapper">
         
         {/* Game Title */}
         <h1 className="game-title">Tic Tac Toe</h1>
-        
-        {/* History Navigation */}
         {isViewingHistory && (
           <div className="history-navigation">
             <button onClick={backToCurrentGame} className="back-button">
@@ -236,7 +240,7 @@ export default function Board() {
               } ${showClosingAnimation ? 'closing-animation' : ''}`}
             />
 
-            {/* Winning Line Animation - PINDAH KE ATAS OVERLAY (z-index lebih rendah) */}
+            {/* Winning Line Animation - PINDAH KE ATAS OVERLAY */}
             {displayWinner && showWinAnimation && !isViewingHistory && (
               <div
                 className="winning-line draw-line"
@@ -273,7 +277,7 @@ export default function Board() {
           </div>
         </div>
 
-        {/* Win/Draw Overlay - Z-INDEX LEBIH TINGGI DARI GARIS */}
+        {/* Win/Draw Overlay*/}
         {showOverlay && !isViewingHistory && (
           <div className="game-overlay fade-in">
             <div className="overlay-content">
@@ -306,7 +310,7 @@ export default function Board() {
         )}
       </div>
 
-      {/* History Section */}
+      {/* History*/}
       <div className="history-section">
         <div className="history-header">
           <button
@@ -315,14 +319,25 @@ export default function Board() {
           >
             History {showHistory ? '▲' : '▼'}
           </button>
-          {gameHistory.length > 0 && (
-            <button
-              onClick={resetHistory}
-              className="reset-button"
-            >
-              Reset
-            </button>
-          )}
+          <div className="history-controls">
+            {gameHistory.length > 0 && (
+              <>
+                <button
+                  onClick={toggleSort}
+                  className="sort-button"
+                  title={`Sort ${sortAscending ? 'Newest' : 'Oldest'} First`}
+                >
+                  {sortAscending ? '🔼 Oldest First' : '🔽 Newest First'}
+                </button>
+                <button
+                  onClick={resetHistory}
+                  className="reset-button"
+                >
+                  Reset
+                </button>
+              </>
+            )}
+          </div>
         </div>
 
         {showHistory && (
@@ -331,56 +346,63 @@ export default function Board() {
               <p className="no-history">Belum ada riwayat permainan</p>
             ) : (
               <div className="history-list">
-                {gameHistory.map((game, gameIndex) => (
-                  <div key={gameIndex} className="history-item">
-                    <div className="game-header">
-                      <h3 className="game-number">Game #{game.gameNumber}</h3>
-                      <div className="game-result">
-                        <span className={`winner-badge ${
-                          game.winner === 'X' ? 'winner-x' : 
-                          game.winner === 'O' ? 'winner-o' : 
-                          'winner-draw'
-                        }`}>
-                          {game.winner === 'Draw' ? 'Seri' : `${game.winner} Menang`}
-                        </span>
-                        <div className="game-date">{game.date}</div>
-                      </div>
-                      <button 
-                        onClick={() => viewGame(gameIndex)}
-                        className="view-game-button"
-                      >
-                        Lihat Game
-                      </button>
-                    </div>
-                    
-                    {/* Step-by-step moves - collapsed by default */}
-                    <div className="moves-section">
-                      <details className="moves-details">
-                        <summary className="moves-summary">
-                          Langkah-langkah ({game.moves.length} moves)
-                        </summary>
-                        <div className="moves-list">
-                          {game.moves.map((move, moveIndex) => (
-                            <div key={moveIndex} className="move-item">
-                              <button
-                                onClick={() => {
-                                  viewGame(gameIndex);
-                                  viewStep(moveIndex);
-                                }}
-                                className="move-button"
-                              >
-                                <span className="move-info">
-                                  {moveIndex + 1}. <span className={`move-player ${move.player === 'X' ? 'player-x' : 'player-o'}`}>{move.player}</span> → {getPositionName(move.position)}
-                                </span>
-                                <span className="move-time">{move.time}</span>
-                              </button>
-                            </div>
-                          ))}
+                {getSortedGameHistory().map((game, displayIndex) => {
+                  // Get original index for navigation
+                  const originalIndex = sortAscending ? 
+                    gameHistory.length - 1 - displayIndex : 
+                    displayIndex;
+                  
+                  return (
+                    <div key={game.gameNumber} className="history-item">
+                      <div className="game-header">
+                        <h3 className="game-number">Game #{game.gameNumber}</h3>
+                        <div className="game-result">
+                          <span className={`winner-badge ${
+                            game.winner === 'X' ? 'winner-x' : 
+                            game.winner === 'O' ? 'winner-o' : 
+                            'winner-draw'
+                          }`}>
+                            {game.winner === 'Draw' ? 'Seri' : `${game.winner} Menang`}
+                          </span>
+                          <div className="game-date">{game.date}</div>
                         </div>
-                      </details>
+                        <button 
+                          onClick={() => viewGame(originalIndex)}
+                          className="view-game-button"
+                        >
+                          Lihat Game
+                        </button>
+                      </div>
+                      
+                      {/* Step-by-step moves */}
+                      <div className="moves-section">
+                        <details className="moves-details">
+                          <summary className="moves-summary">
+                            Langkah-langkah ({game.moves.length} moves)
+                          </summary>
+                          <div className="moves-list">
+                            {game.moves.map((move, moveIndex) => (
+                              <div key={moveIndex} className="move-item">
+                                <button
+                                  onClick={() => {
+                                    viewGame(originalIndex);
+                                    viewStep(moveIndex);
+                                  }}
+                                  className="move-button"
+                                >
+                                  <span className="move-info">
+                                    {moveIndex + 1}. <span className={`move-player ${move.player === 'X' ? 'player-x' : 'player-o'}`}>{move.player}</span> → {getPositionName(move.position)}
+                                  </span>
+                                  <span className="move-time">{move.time}</span>
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+                        </details>
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>
@@ -407,7 +429,20 @@ export default function Board() {
               ))}
             </div>
             
-            {/* Current step info */}
+            {/* Show Current Move - Opsi B */}
+            <div className="current-move-display">
+              {selectedStepIndex !== null ? (
+                <p className="current-move-text">
+                  📍 You are at move #{selectedStepIndex + 1}
+                </p>
+              ) : (
+                <p className="current-move-text">
+                  🏁 Viewing final result
+                </p>
+              )}
+            </div>
+            
+            {/* Current step details */}
             {selectedStepIndex !== null && (
               <div className="current-step-info">
                 <p className="step-description">
@@ -416,6 +451,9 @@ export default function Board() {
                     {gameHistory[selectedGameIndex].moves[selectedStepIndex].player}
                   </span> 
                   di {getPositionName(gameHistory[selectedGameIndex].moves[selectedStepIndex].position)}
+                  <span className="step-time">
+                    pada {gameHistory[selectedGameIndex].moves[selectedStepIndex].time}
+                  </span>
                 </p>
               </div>
             )}
